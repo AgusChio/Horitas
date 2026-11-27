@@ -169,9 +169,17 @@ export function rowsToShow<
   });
 }
 
+export function saneEndedOn(endedOn: string | null | undefined) {
+  if (!endedOn || !isIsoDate(endedOn)) return null;
+  const year = Number(endedOn.slice(0, 4));
+  if (year < 2020 || year > 2100) return null;
+  return endedOn;
+}
+
 export function closedBeforeMonth(endedOn: string | null | undefined, year: number, month: number) {
-  if (!endedOn) return false;
-  const [endYear, endMonth] = endedOn.split("-").map(Number);
+  const end = saneEndedOn(endedOn);
+  if (!end) return false;
+  const [endYear, endMonth] = end.split("-").map(Number);
   if (!endYear || !endMonth) return false;
   return year > endYear || (year === endYear && month > endMonth);
 }
@@ -289,8 +297,9 @@ export function normalizeItem(input: {
   if (canClose(tipo)) {
     const rawEnd = (input.endedOn ?? "").trim();
     if (rawEnd) {
-      if (!isIsoDate(rawEnd)) throw new ConvexError("La fecha de terminado no es válida.");
-      endedOn = rawEnd;
+      const end = saneEndedOn(rawEnd);
+      if (!end) throw new ConvexError("La fecha de terminado no es válida.");
+      endedOn = end;
     }
   }
 

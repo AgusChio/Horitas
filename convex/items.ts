@@ -3,7 +3,7 @@ import { mutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { isIsoDate, shiftMonth } from "./dates";
-import { canClose, closedBeforeMonth, normalizeItem, roundHours, sameItem, TIPO_ORDER, type Tipo } from "./domain";
+import { canClose, closedBeforeMonth, normalizeItem, roundHours, sameItem, saneEndedOn, TIPO_ORDER, type Tipo } from "./domain";
 import { tipoValidator } from "./schema";
 import { assertPeriod, requireEditor } from "./lib";
 
@@ -59,10 +59,11 @@ export const setHours = mutation({
     if (year !== item.year || month !== item.month) {
       throw new ConvexError("Ese día no pertenece al mes del ítem.");
     }
-    if (closedBeforeMonth(item.endedOn, item.year, item.month)) {
+    const endedOn = saneEndedOn(item.endedOn);
+    if (closedBeforeMonth(endedOn, item.year, item.month)) {
       throw new ConvexError("Este ítem está terminado y no sigue en este mes.");
     }
-    if (item.endedOn && args.date > item.endedOn) {
+    if (endedOn && args.date > endedOn) {
       throw new ConvexError("Este ítem está terminado. No se cargan horas después de esa fecha.");
     }
     if (item.tipo === "despliegue" && args.date !== item.deployDate) {

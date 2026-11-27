@@ -32,7 +32,7 @@ export function parseDay(text: string) {
   const year = Number(parsed[1]);
   const monthNumber = Number(parsed[2]);
   const dayNumber = Number(parsed[3]);
-  if (monthNumber < 1 || monthNumber > 12 || dayNumber < 1) return "";
+  if (year < 2020 || year > 2100 || monthNumber < 1 || monthNumber > 12 || dayNumber < 1) return "";
   const last = new Date(year, monthNumber, 0).getDate();
   if (dayNumber > last) return "";
   return iso;

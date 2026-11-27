@@ -7,6 +7,7 @@ import {
   allocationTipo,
   canClose,
   nestWithParent,
+  saneEndedOn,
   DEPLOY_ENVIRONMENTS,
   OUTCOME_LABEL,
   OUTCOMES,
@@ -38,8 +39,9 @@ function showsInWeek(item: BoardItem, days: { date: string }[]) {
   if (item.tipo === "despliegue") {
     return !item.deployDate || (item.deployDate >= first && item.deployDate <= last);
   }
-  if (!item.endedOn) return true;
-  return first <= item.endedOn;
+  const endedOn = saneEndedOn(item.endedOn);
+  if (!endedOn) return true;
+  return first <= endedOn;
 }
 
 export function Planilla({
@@ -582,6 +584,8 @@ function WeekRow({
       </div>
       {days.map((day, colIndex) => {
         const value = values[day.day - 1] ?? 0;
+        const endedOn = saneEndedOn(item.endedOn);
+        const finished = Boolean(endedOn && day.date > endedOn);
         return (
           <div key={day.date} title={columnTitle(day)} className={`border-r border-b border-sheet-line ${dayTone(day)}`}>
             <HourCell
@@ -593,11 +597,11 @@ function WeekRow({
               extra={kind === "extra"}
               label={`${kind === "extra" ? "Horas extras" : "Horas"} del ${day.day} en ${item.name}`}
               marked={item.deployDate === day.date}
-              locked={Boolean(item.endedOn && day.date > item.endedOn) || (item.tipo === "despliegue" && day.date !== item.deployDate)}
+              locked={finished || (item.tipo === "despliegue" && day.date !== item.deployDate)}
               lockTitle={
                 item.tipo === "despliegue" && day.date !== item.deployDate
                   ? "El despliegue dura un solo día"
-                  : item.endedOn && day.date > item.endedOn
+                  : finished
                     ? "Terminado: no se cargan horas después de esa fecha"
                     : undefined
               }
@@ -751,8 +755,9 @@ function itemCaption(item: BoardItem, nested = false) {
   if (item.relatedTicket) {
     parts.push(item.relatedName ? `${item.relatedTicket} (${item.relatedName})` : item.relatedTicket);
   }
-  if (item.endedOn) {
-    parts.push(`${item.tipo === "documentacion" ? "fin" : "terminado"} el ${longDate(item.endedOn)}`);
+  const endedOn = saneEndedOn(item.endedOn);
+  if (endedOn) {
+    parts.push(`${item.tipo === "documentacion" ? "fin" : "terminado"} el ${longDate(endedOn)}`);
   }
   return parts.join(" · ");
 }
