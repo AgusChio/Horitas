@@ -111,7 +111,8 @@ export function Graficos({
         <div>
           <h2 className="font-display text-4xl leading-none">Gráficos</h2>
           <p className="mt-2 max-w-xl text-sm text-ink-soft">
-            {monthTitle(year, month)}. Elegí un rango y miralo por semanas, meses o días.
+            {monthTitle(year, month)}. Elegí un rango y miralo por semanas, meses o días. La capacidad no
+            incluye los feriados de Argentina: esos días el equipo no trabaja.
           </p>
         </div>
         <ReportTools
@@ -539,6 +540,8 @@ export function TeamCharts({
                         Jornada: {formatHours(person.regular, "0")} h
                         {person.extra > 0 && ` · Extras: ${formatHours(person.extra, "0")} h`}
                         {` · Capacidad: ${formatHours(person.totalHours, "0")} h`}
+                        {person.weekdayHolidays > 0 &&
+                          ` · Feriados: ${formatHours(person.weekdayHolidays * person.hoursPerDay, "0")} h`}
                       </p>
                     </div>
                     <span className="rounded-full bg-inverse px-3 py-1 text-xs font-semibold text-on-inverse tabular-nums">

@@ -77,9 +77,9 @@ export const ensureDefaults = mutation({
       });
       settings = await ctx.db.get(settingsId);
     }
-    if (settings && !settings.holidaysLoaded) {
+    if (settings) {
       await insertMissingHolidays(ctx);
-      await ctx.db.patch(settings._id, { holidaysLoaded: true });
+      if (!settings.holidaysLoaded) await ctx.db.patch(settings._id, { holidaysLoaded: true });
     }
     const items = await ctx.db.query("items").collect();
     for (const item of items) {

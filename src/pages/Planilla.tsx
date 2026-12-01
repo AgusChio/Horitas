@@ -62,6 +62,8 @@ export function Planilla({
   const board = useQuery(api.board.get, { year, month, userId });
   const startMonth = useMutation(api.items.startMonth);
   const copyPrevious = useMutation(api.items.copyPrevious);
+  const ensurePlanilla = useMutation(api.items.ensurePlanilla);
+  const [preparing, setPreparing] = useState(false);
   const setHours = useMutation(api.items.setHours);
   const reorder = useMutation(api.items.reorder);
   const [filter, setFilter] = useState<"todos" | Tipo>("todos");
@@ -76,6 +78,22 @@ export function Planilla({
   useEffect(() => {
     if (!dragState) setOrderOverride(null);
   }, [board?.items]);
+
+  useEffect(() => {
+    if (readOnly) return;
+    let cancel = false;
+    setPreparing(true);
+    void ensurePlanilla({ userId, year, month })
+      .catch((caught: unknown) => {
+        if (!cancel) onError(errorMessage(caught));
+      })
+      .finally(() => {
+        if (!cancel) setPreparing(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [ensurePlanilla, month, onError, readOnly, userId, year]);
 
   useEffect(() => {
     if (!dragState || !board) return;
@@ -230,8 +248,8 @@ export function Planilla({
               onClick={() =>
                 void run(
                   () => startMonth({ userId, year, month }),
-                  "Este mes ya tiene ítems.",
-                  "Quedaron cargados los incidentes y las reuniones.",
+                  "Este mes ya tiene reuniones, incidentes y los ítems abiertos.",
+                  "Quedaron reuniones, incidentes y los ítems abiertos del mes anterior.",
                 )
               }
             >
@@ -297,11 +315,13 @@ export function Planilla({
 
       {board.items.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-line bg-card px-6 py-14 text-center">
-          <h3 className="font-display text-3xl">Este mes está vacío</h3>
+          <h3 className="font-display text-3xl">{preparing ? "Armando la planilla" : "Este mes está vacío"}</h3>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-soft">
-            {readOnly
-              ? "Cuando el equipo cargue ítems, vas a verlos acá."
-              : "Empezá con incidentes y reuniones, copiá los ítems del mes anterior o cargá un PR, un PPM o un despliegue."}
+            {preparing
+              ? "Estoy dejando reuniones, incidentes y los ítems que siguen abiertos del mes anterior."
+              : readOnly
+                ? "Cuando el equipo cargue ítems, vas a verlos acá."
+                : "Empezá con incidentes y reuniones, copiá los ítems del mes anterior o cargá un PR, un PPM o un despliegue."}
           </p>
         </div>
       ) : (
@@ -447,7 +467,7 @@ export function Planilla({
           <span className="h-3.5 w-3.5 rounded bg-holiday-co" />
           Feriado de Colombia
         </li>
-        <li>Solo resta la jornada el feriado de tu país. El del otro país se marca para saberlo.</li>
+        <li>Los feriados de Argentina restan la jornada de todo el equipo. Los de Colombia restan además a quien está en Colombia.</li>
         <li className="flex items-center gap-2">
           <span className="h-3.5 w-3.5 rounded bg-sheet shadow-[inset_0_0_0_2px_var(--color-copper)]" />
           Despliegue

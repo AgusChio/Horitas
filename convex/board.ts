@@ -63,6 +63,21 @@ function holidayMap(
   return names;
 }
 
+/** Los feriados de Argentina restan a todo el equipo. Colombia suma los suyos. */
+function holidaysThatCount(
+  country: Country,
+  argentina: Map<string, string>,
+  colombia: Map<string, string>,
+) {
+  const names = new Map(argentina);
+  if (country === "CO") {
+    for (const [date, name] of colombia) {
+      if (!names.has(date)) names.set(date, name);
+    }
+  }
+  return names;
+}
+
 function personCapacity(args: {
   year: number;
   month: number;
@@ -161,7 +176,7 @@ export const get = query({
     const country: Country = person.country === "CO" ? "CO" : "AR";
     const argentina = holidayMap(data.holidays, args.year, args.month, "AR");
     const colombia = holidayMap(data.holidays, args.year, args.month, "CO");
-    const holidays = country === "CO" ? colombia : argentina;
+    const holidays = holidaysThatCount(country, argentina, colombia);
     const absences = data.absences.filter((absence) => absence.userId === person._id);
     const schedule = resolveSchedule(person, data.hoursPerDay);
     const capacity = personCapacity({
@@ -321,7 +336,7 @@ async function buildTeamMonth(ctx: QueryCtx, year: number, month: number) {
           month,
           hoursPerDay: schedule.hoursPerDay,
           workdays: schedule.workdays,
-          holidays: maps[country],
+          holidays: holidaysThatCount(country, maps.AR, maps.CO),
           absences,
         });
         const hidden = new Set(
@@ -428,6 +443,7 @@ async function buildTeamMonth(ctx: QueryCtx, year: number, month: number) {
 
     const countries = (["AR", "CO"] as const).map((country) => {
       const names = maps[country];
+      const counted = holidaysThatCount(country, maps.AR, maps.CO);
       const holidayDetails = [...names.entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([date, name]) => ({ date, name }));
@@ -436,7 +452,7 @@ async function buildTeamMonth(ctx: QueryCtx, year: number, month: number) {
       for (let day = 1; day <= data.last; day += 1) {
         const date = isoDate(year, month, day);
         const weekend = isWeekend(weekdayIndex(year, month, day));
-        const holiday = names.has(date);
+        const holiday = counted.has(date);
         if (holiday && !weekend) weekdayHolidays += 1;
         if (!weekend && !holiday) businessDays += 1;
       }
@@ -579,14 +595,25 @@ async function buildTeamRange(ctx: QueryCtx, start: string, end: string, group: 
       const country: Country = person.country === "CO" ? "CO" : "AR";
       const schedule = resolveSchedule(person, hoursPerDay);
       const works = new Set(schedule.workdays);
-      const holidayNames = new Set(
-        holidays.filter((holiday) => holiday.country === country && dateSet.has(holiday.date)).map((holiday) => holiday.date),
-      );
+      const holidayNames = new Map<string, string>();
+      for (const holiday of holidays) {
+        if (!dateSet.has(holiday.date)) continue;
+        if (holiday.country === "AR" || (country === "CO" && holiday.country === "CO")) {
+          if (!holidayNames.has(holiday.date)) holidayNames.set(holiday.date, holiday.name);
+        }
+      }
       let businessDays = 0;
+      let weekdayHolidays = 0;
+      const holidayDetails: { date: string; name: string }[] = [];
       for (const date of dates) {
         const [year, month, day] = date.split("-").map(Number);
         const scheduled = works.has(weekdayIndex(year ?? 0, month ?? 1, day ?? 1));
-        if (scheduled && !holidayNames.has(date)) businessDays += 1;
+        const name = holidayNames.get(date);
+        if (name && scheduled) {
+          weekdayHolidays += 1;
+          holidayDetails.push({ date, name });
+        }
+        if (scheduled && !name) businessDays += 1;
       }
       let discountHours = 0;
       for (const absence of absences) {
@@ -614,8 +641,8 @@ async function buildTeamRange(ctx: QueryCtx, start: string, end: string, group: 
         countryMissing: !person.country,
         ...schedule,
         businessDays,
-        weekdayHolidays: 0,
-        holidayDetails: [] as { date: string; name: string }[],
+        weekdayHolidays,
+        holidayDetails,
         absenceDetails: [] as {
           _id: Id<"absences">;
           date: string;

@@ -21,6 +21,8 @@ export function errorMessage(error: unknown) {
   if (/already exists/i.test(raw)) {
     return "Ese mail ya tiene cuenta. Entrá con tu contraseña.";
   }
-  if (raw && !raw.includes("[CONVEX") && !raw.includes("Server Error")) return raw;
+  const server = raw.match(/Server Error[:\s]*([\s\S]+)$/);
+  if (server?.[1]) return server[1].replace(/\s+/g, " ").trim().slice(0, 280);
+  if (raw && !raw.includes("[CONVEX")) return raw;
   return "No se pudo completar la acción.";
 }

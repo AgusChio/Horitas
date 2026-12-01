@@ -79,9 +79,9 @@ export function Capacidad({
       <div>
         <h2 className="font-display text-4xl leading-none">Capacidad</h2>
         <p className="mt-2 text-sm text-ink-soft">
-          {monthTitle(year, month)}. La capacidad usa los días y las horas de jornada de cada persona, y resta
-          los feriados de su país. En Argentina, los de Colombia se listan aparte y no entran en la cuenta.
-          La jornada base del equipo es de {report.hoursPerDay} h.
+          {monthTitle(year, month)}. La capacidad usa los días y las horas de jornada de cada persona.
+          Los feriados de Argentina no suman horas: el equipo no trabaja esos días. Quien está en Colombia,
+          además, no suma los feriados de Colombia. La jornada base del equipo es de {report.hoursPerDay} h.
           {readOnly && " Estás viendo la capacidad del equipo, sin modificarla."}
         </p>
       </div>
@@ -119,6 +119,11 @@ export function Capacidad({
                 <li className="text-ink-soft">No hay feriados este mes.</li>
               )}
             </ul>
+            {country.country === "CO" && (
+              <p className="mt-3 text-xs leading-5 text-ink-soft">
+                Los feriados de Argentina también restan estos días hábiles, porque el equipo no trabaja esas fechas.
+              </p>
+            )}
             {country.country === "AR" && (
               <ColombiaNote countries={report.countries} />
             )}
@@ -150,7 +155,7 @@ export function Capacidad({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Capacidad inicial" value={`${formatHours(report.capacityInitial, "0")} h`} hint="Antes de ausencias" />
+        <Stat label="Capacidad inicial" value={`${formatHours(report.capacityInitial, "0")} h`} hint="Días de jornada, sin feriados" />
         <Stat label="Capacidad total" value={`${formatHours(report.capacityTotal, "0")} h`} hint="Después de descuentos" />
         <Stat
           label="Jornada"
@@ -165,10 +170,10 @@ export function Capacidad({
       </div>
 
       <div className="overflow-auto rounded-3xl border border-line bg-card">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-paper text-left text-xs tracking-wide text-ink-soft uppercase">
             <tr>
-              {["Recurso", "País", "Disponibles", "Descuento", "Total", "Jornada", "Extras", "Restan"].map((head) => (
+              {["Recurso", "País", "Feriados", "Disponibles", "Descuento", "Total", "Jornada", "Extras", "Restan"].map((head) => (
                 <th key={head} className="px-4 py-3 font-semibold">
                   {head}
                 </th>
@@ -188,6 +193,12 @@ export function Capacidad({
                   </td>
                   <td className="px-4 py-3">
                     {countryFlag(person.country)} {countryName(person.country)}
+                  </td>
+                  <td
+                    className="px-4 py-3 tabular-nums"
+                    title={`${person.weekdayHolidays} días de jornada que no se trabajan`}
+                  >
+                    {formatHours(person.weekdayHolidays * person.hoursPerDay, "0")}
                   </td>
                   <td className="px-4 py-3 tabular-nums">{formatHours(person.availableHours, "0")}</td>
                   <td className="px-4 py-3 tabular-nums">{formatHours(person.discountHours, "0")}</td>

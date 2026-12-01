@@ -265,6 +265,108 @@ export const reorder = mutation({
   },
 });
 
+const STANDING: { tipo: Tipo; name: string; aliases: string[] }[] = [
+  {
+    tipo: "bandeja",
+    name: "Incidente/Service Request",
+    aliases: ["incidente/service request", "incidentes & service request", "incidentes y service request"],
+  },
+  {
+    tipo: "gestion",
+    name: "Reuniones",
+    aliases: ["reuniones", "gestión", "gestion"],
+  },
+];
+
+function isStanding(item: { tipo: string; name: string; ticket: string | null }) {
+  if (item.ticket) return false;
+  const name = item.name.toLocaleLowerCase("es");
+  return STANDING.some((seed) => seed.tipo === item.tipo && seed.aliases.includes(name));
+}
+
+async function ensureOneMonth(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  year: number,
+  month: number,
+) {
+  const current = await itemsFor(ctx, userId, year, month);
+  let sortOrder = current.reduce((max, item) => Math.max(max, item.sortOrder), 0);
+  const identities = current.map((item) => ({
+    tipo: item.tipo,
+    name: item.name,
+    ticket: item.ticket,
+  }));
+  let added = 0;
+
+  for (const seed of STANDING) {
+    const found = current.find(
+      (item) => item.tipo === seed.tipo && !item.ticket && seed.aliases.includes(item.name.toLocaleLowerCase("es")),
+    );
+    if (found) {
+      if (found.name !== seed.name) {
+        await ctx.db.patch(found._id, { name: seed.name });
+        const identity = identities.find((item) => item.tipo === found.tipo && item.ticket === found.ticket && item.name === found.name);
+        if (identity) identity.name = seed.name;
+      }
+      continue;
+    }
+    const normalized = normalizeItem({ tipo: seed.tipo, name: seed.name });
+    sortOrder += 1;
+    added += 1;
+    identities.push({ tipo: normalized.tipo, name: normalized.name, ticket: normalized.ticket });
+    await ctx.db.insert("items", {
+      userId,
+      year,
+      month,
+      sortOrder,
+      ...normalized,
+    });
+  }
+
+  const previous = shiftMonth(year, month, -1);
+  const source = await itemsFor(ctx, userId, previous.year, previous.month);
+  for (const item of source.sort((a, b) => a.sortOrder - b.sortOrder)) {
+    if (item.tipo === "despliegue" || isStanding(item)) continue;
+    if (closedBeforeMonth(item.endedOn, year, month)) continue;
+    const next = { tipo: item.tipo, name: item.name, ticket: item.ticket };
+    if (identities.some((existing) => sameItem(existing, next))) continue;
+    sortOrder += 1;
+    added += 1;
+    identities.push(next);
+    await ctx.db.insert("items", {
+      userId,
+      year,
+      month,
+      sortOrder,
+      tipo: item.tipo,
+      name: item.name,
+      ticket: item.ticket,
+      deployDate: null,
+      environment: item.environment,
+      notes: item.notes,
+      endedOn: item.endedOn ?? null,
+      relatedKind: item.relatedKind ?? null,
+      relatedTicket: item.relatedTicket ?? null,
+      outcome: item.outcome ?? null,
+      urgency: item.urgency ?? null,
+    });
+  }
+  return added;
+}
+
+export const ensurePlanilla = mutation({
+  args: { userId: v.id("users"), year: v.number(), month: v.number() },
+  handler: async (ctx, args) => {
+    await requireEditor(ctx);
+    assertPeriod(args.year, args.month);
+    const person = await ctx.db.get(args.userId);
+    if (!person || person.active === false) throw new ConvexError("No encontré a esa persona.");
+
+    return await ensureOneMonth(ctx, args.userId, args.year, args.month);
+  },
+});
+
 export const startMonth = mutation({
   args: { userId: v.id("users"), year: v.number(), month: v.number() },
   handler: async (ctx, args) => {
@@ -272,22 +374,7 @@ export const startMonth = mutation({
     assertPeriod(args.year, args.month);
     const person = await ctx.db.get(args.userId);
     if (!person || person.active === false) throw new ConvexError("No encontré a esa persona.");
-    const current = await itemsFor(ctx, args.userId, args.year, args.month);
-    if (current.length > 0) return 0;
-    const seeds = [
-      normalizeItem({ tipo: "bandeja", name: "Incidentes & Service Request" }),
-      normalizeItem({ tipo: "gestion", name: "Gestión" }),
-    ];
-    for (const [index, seed] of seeds.entries()) {
-      await ctx.db.insert("items", {
-        userId: args.userId,
-        year: args.year,
-        month: args.month,
-        sortOrder: index + 1,
-        ...seed,
-      });
-    }
-    return seeds.length;
+    return await ensureOneMonth(ctx, args.userId, args.year, args.month);
   },
 });
 
@@ -307,7 +394,7 @@ export const copyPrevious = mutation({
     let sortOrder = current.reduce((max, item) => Math.max(max, item.sortOrder), 0);
     let copied = 0;
     for (const item of source.sort((a, b) => a.sortOrder - b.sortOrder)) {
-      if (item.tipo === "despliegue") continue;
+      if (item.tipo === "despliegue" || isStanding(item)) continue;
       if (closedBeforeMonth(item.endedOn, args.year, args.month)) continue;
       const next = { tipo: item.tipo, name: item.name, ticket: item.ticket };
       if (identities.some((existing) => sameItem(existing, next))) continue;
