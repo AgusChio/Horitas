@@ -176,10 +176,15 @@ function sliceReport(report: ExportReport, personId: string) {
 type View = ReturnType<typeof sliceReport>;
 
 function rowSubtitle(row: ItemRow, nested = false) {
+  if (nested && row.tipo === "bandeja") {
+    const ticket = row.ticket?.toUpperCase() ?? "";
+    const kind = ticket.startsWith("SR") || ticket.startsWith("SD") ? "Service request" : "Incidente";
+    return [kind, row.ticket].filter(Boolean).join(" · ");
+  }
   if (row.tipo === "despliegue") {
     const parts = ["Despliegue"];
     if (row.ticket) parts.push(row.ticket);
-    if (!nested && row.relatedTicket) {
+    if (row.relatedTicket && (!nested || row.relatedKind === "incidente" || row.relatedKind === "service")) {
       parts.push(row.relatedName ? `subítem de ${row.relatedTicket} (${row.relatedName})` : `subítem de ${row.relatedTicket}`);
     }
     if (row.environment) parts.push(row.environment);
@@ -542,7 +547,7 @@ function buildCharts(view: View, weeks: Bucket[], bucketTitle: string) {
       [
         { label: "Inicial", color: C.peach, value: view.capacityInitial },
         { label: "Total", color: C.peri, value: view.capacityTotal },
-        { label: "Ejecutadas", color: C.copper, value: view.executed },
+        { label: "Jornada", color: C.copper, value: view.regular },
       ],
       " h",
     ),
@@ -876,12 +881,12 @@ function excelDetail(book: ExcelJS.Workbook, view: View, weeks: Bucket[], mode: 
     ws.getRow(row).height = 22;
     row += 1;
 
-    for (const { row: item, nested } of shown) {
+    for (const { row: item, nested, depth } of shown) {
       const meta = TIPO_META[allocationTipo(item)];
       const subtitle = rowSubtitle(item, nested);
       xBlock(ws, row, 1, 1, rich(nested ? `↳ ${item.name}` : item.name, subtitle), {
         fill: C.card,
-        align: { vertical: "middle", wrapText: true, indent: 1 },
+        align: { vertical: "middle", wrapText: true, indent: 1 + depth },
         border: { bottom: edge, left: xEdge(meta.dot, "thick") },
       });
       xBlock(
@@ -1275,7 +1280,7 @@ function wPersonBlocks(view: View, weeks: Bucket[], mode: Mode) {
         ),
       ),
     });
-    const itemRows = shown.map(({ row: item, nested }) => {
+    const itemRows = shown.map(({ row: item, nested, depth }) => {
       const meta = TIPO_META[allocationTipo(item)];
       const subtitle = rowSubtitle(item, nested);
       const values = series(item.weeks, mode);
@@ -1290,7 +1295,7 @@ function wPersonBlocks(view: View, weeks: Bucket[], mode: Mode) {
             {
               fill: C.card,
               margins: 65,
-              padX: 80,
+              padX: 80 + depth * 140,
               borders: { bottom: LINE, left: { style: BorderStyle.SINGLE, size: 24, color: hex(meta.dot) } },
             },
           ),

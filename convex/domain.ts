@@ -128,11 +128,50 @@ function ticketKey(ticket: string | null | undefined) {
   return clean || null;
 }
 
+const INCIDENT_MOTHER_NAMES = new Set([
+  "incidente/service request",
+  "incidentes & service request",
+  "incidentes y service request",
+]);
+
+export function isIncidentMother(item: { tipo: string; name: string; ticket?: string | null }) {
+  if (item.tipo !== "bandeja" || ticketKey(item.ticket)) return false;
+  return INCIDENT_MOTHER_NAMES.has(item.name.trim().toLocaleLowerCase("es"));
+}
+
+function hangsFromIncidentMother(row: { relatedKind?: RelatedKind | null }, ticket: string) {
+  if (row.relatedKind === "incidente" || row.relatedKind === "service") return true;
+  return /^(INC|SR|SD)-/.test(ticket);
+}
+
 export function nestWithParent<
-  T extends { tipo: Tipo; ticket?: string | null; relatedTicket?: string | null },
+  T extends {
+    tipo: Tipo;
+    name: string;
+    ticket?: string | null;
+    relatedKind?: RelatedKind | null;
+    relatedTicket?: string | null;
+  },
 >(rows: T[]) {
   const used = new Set<T>();
   const childrenOf = new Map<T, T[]>();
+  const order = new Map(rows.map((row, index) => [row, index]));
+  const mother = rows.find((row) => isIncidentMother(row));
+
+  function adopt(parent: T, child: T) {
+    const list = childrenOf.get(parent) ?? [];
+    list.push(child);
+    childrenOf.set(parent, list);
+    used.add(child);
+  }
+
+  if (mother) {
+    for (const row of rows) {
+      if (row === mother || row.tipo !== "bandeja" || !ticketKey(row.ticket)) continue;
+      adopt(mother, row);
+    }
+  }
+
   for (const row of rows) {
     if (row.tipo !== "despliegue") continue;
     const ticket = ticketKey(row.relatedTicket);
@@ -140,33 +179,51 @@ export function nestWithParent<
     const parent = rows.find(
       (other) => other !== row && other.tipo !== "despliegue" && ticketKey(other.ticket) === ticket,
     );
-    if (!parent) continue;
-    const list = childrenOf.get(parent) ?? [];
-    list.push(row);
-    childrenOf.set(parent, list);
-    used.add(row);
+    if (parent) {
+      adopt(parent, row);
+      continue;
+    }
+    if (mother && hangsFromIncidentMother(row, ticket)) adopt(mother, row);
   }
-  const nested: { row: T; nested: boolean }[] = [];
+
+  const nested: { row: T; nested: boolean; depth: number }[] = [];
+  function place(row: T, depth: number) {
+    nested.push({ row, nested: depth > 0, depth });
+    const children = (childrenOf.get(row) ?? []).slice().sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+    for (const child of children) place(child, depth + 1);
+  }
   for (const row of rows) {
     if (used.has(row)) continue;
-    nested.push({ row, nested: false });
-    for (const child of childrenOf.get(row) ?? []) nested.push({ row: child, nested: true });
+    place(row, 0);
   }
   return nested;
 }
 
 export function rowsToShow<
-  T extends { tipo: Tipo; ticket?: string | null; relatedTicket?: string | null; total: number },
+  T extends {
+    tipo: Tipo;
+    name: string;
+    ticket?: string | null;
+    relatedKind?: RelatedKind | null;
+    relatedTicket?: string | null;
+    total: number;
+  },
 >(rows: T[]) {
   const nested = nestWithParent(rows);
-  return nested.filter(({ row }) => {
-    if (row.total > 0) return true;
-    const parentTicket = ticketKey(row.ticket);
-    if (!parentTicket || row.tipo === "despliegue") return false;
-    return nested.some(
-      (other) => other.nested && other.row.total > 0 && ticketKey(other.row.relatedTicket) === parentTicket,
-    );
-  });
+  const keep = nested.map(() => false);
+  for (let index = 0; index < nested.length; index += 1) {
+    const current = nested[index];
+    if (!current || current.row.total <= 0) continue;
+    keep[index] = true;
+    let depth = current.depth;
+    for (let previous = index - 1; previous >= 0 && depth > 0; previous -= 1) {
+      const ancestor = nested[previous];
+      if (!ancestor || ancestor.depth >= depth) continue;
+      keep[previous] = true;
+      depth = ancestor.depth;
+    }
+  }
+  return nested.filter((_, index) => keep[index]);
 }
 
 export function saneEndedOn(endedOn: string | null | undefined) {
@@ -290,6 +347,14 @@ export function normalizeItem(input: {
     urgency = pace;
   } else if (tipo === "gestion" || tipo === "cierre" || tipo === "documentacion") {
     ticket = "";
+  } else if (tipo === "bandeja") {
+    const incident = ticket.match(/^INC-?(\d{2,})$/);
+    const service = ticket.match(/^(SR|SD)-?(\d{2,})$/);
+    if (incident) ticket = `INC-${incident[1]}`;
+    else if (service) ticket = `${service[1]}-${service[2]}`;
+    else if (ticket && !/^[A-Z0-9-]{2,40}$/.test(ticket)) {
+      throw new ConvexError("El ticket solo puede tener letras, números y guiones.");
+    }
   } else if (ticket && !/^[A-Z0-9-]{2,40}$/.test(ticket)) {
     throw new ConvexError("El ticket solo puede tener letras, números y guiones.");
   }
@@ -305,7 +370,10 @@ export function normalizeItem(input: {
 
   let name = input.name.trim().replace(/\s+/g, " ");
   if (!name) {
-    if (tipo === "bandeja") name = "Incidente/Service Request";
+    if (tipo === "bandeja" && ticket.startsWith("INC-")) name = `Incidente ${ticket}`;
+    else if (tipo === "bandeja" && (ticket.startsWith("SR-") || ticket.startsWith("SD-"))) name = `Service request ${ticket}`;
+    else if (tipo === "bandeja" && ticket) name = ticket;
+    else if (tipo === "bandeja") name = "Incidente/Service Request";
     else if (tipo === "gestion") name = "Reuniones";
     else if (tipo === "documentacion") name = "Documentación";
     else if (tipo === "cierre") name = "Cierre financiero";
@@ -334,6 +402,8 @@ export function sameItem(
   right: { tipo: Tipo; name: string; ticket: string | null },
 ) {
   if (left.tipo !== right.tipo) return false;
-  if (left.ticket && right.ticket) return left.ticket === right.ticket;
+  const leftTicket = left.ticket?.trim() || null;
+  const rightTicket = right.ticket?.trim() || null;
+  if (leftTicket || rightTicket) return leftTicket === rightTicket;
   return left.name.toLocaleLowerCase("es") === right.name.toLocaleLowerCase("es");
 }

@@ -13,10 +13,12 @@ import type * as board from "../board.js";
 import type * as calendar from "../calendar.js";
 import type * as dates from "../dates.js";
 import type * as domain from "../domain.js";
+import type * as guards from "../guards.js";
 import type * as holidaysData from "../holidaysData.js";
 import type * as http from "../http.js";
 import type * as items from "../items.js";
 import type * as lib from "../lib.js";
+import type * as support from "../support.js";
 import type * as team from "../team.js";
 
 import type {
@@ -31,10 +33,12 @@ declare const fullApi: ApiFromModules<{
   calendar: typeof calendar;
   dates: typeof dates;
   domain: typeof domain;
+  guards: typeof guards;
   holidaysData: typeof holidaysData;
   http: typeof http;
   items: typeof items;
   lib: typeof lib;
+  support: typeof support;
   team: typeof team;
 }>;
 

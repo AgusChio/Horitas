@@ -11,7 +11,7 @@ import { countryFlag, countryName, formatHours } from "../lib/format";
 const BARS = [
   { key: "inicial", name: "Capacidad inicial", fill: "#e7c7b0" },
   { key: "total", name: "Capacidad total", fill: "#b7c6ea" },
-  { key: "ejecutadas", name: "Ejecutadas", fill: "#c4622d" },
+  { key: "jornada", name: "Jornada", fill: "#c4622d" },
 ] as const;
 
 export function Capacidad({
@@ -43,10 +43,11 @@ export function Capacidad({
   if (report === null) return null;
 
   const bounds = monthBounds(year, month);
+  const jornada = report.people.reduce((sum, person) => sum + person.regular, 0);
   const chart = [
     { name: "Inicial", horas: report.capacityInitial, fill: BARS[0].fill },
     { name: "Total", horas: report.capacityTotal, fill: BARS[1].fill },
-    { name: "Ejecutadas", horas: report.executed, fill: BARS[2].fill },
+    { name: "Jornada", horas: jornada, fill: BARS[2].fill },
   ];
 
   async function onSubmit(event: React.FormEvent) {
@@ -159,7 +160,7 @@ export function Capacidad({
         <Stat label="Capacidad total" value={`${formatHours(report.capacityTotal, "0")} h`} hint="Después de descuentos" />
         <Stat
           label="Jornada"
-          value={`${formatHours(report.people.reduce((sum, person) => sum + person.regular, 0), "0")} h`}
+          value={`${formatHours(jornada, "0")} h`}
           hint="Horas de la jornada"
         />
         <Stat

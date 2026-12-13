@@ -390,7 +390,7 @@ export function Planilla({
                       Total
                     </div>
 
-                    {weekRows.map(({ row: item, nested }, rowIndex) => (
+                    {weekRows.map(({ row: item, nested, depth }, rowIndex) => (
                       <WeekRow
                         key={item._id}
                         item={item}
@@ -401,6 +401,7 @@ export function Planilla({
                         isDragging={dragState?.itemId === item._id}
                         readOnly={readOnly}
                         nested={nested}
+                        depth={depth}
                         onDragStart={(event) => {
                           if (event.button !== 0 && event.pointerType === "mouse") return;
                           event.preventDefault();
@@ -549,6 +550,7 @@ function WeekRow({
   isDragging,
   readOnly,
   nested,
+  depth,
   kind,
   onDragStart,
   onEdit,
@@ -563,6 +565,7 @@ function WeekRow({
   isDragging: boolean;
   readOnly: boolean;
   nested: boolean;
+  depth: number;
   kind: "regular" | "extra";
   onDragStart: (event: React.PointerEvent) => void;
   onEdit: () => void;
@@ -576,7 +579,7 @@ function WeekRow({
     <>
       <div
         data-item-id={nested ? undefined : item._id}
-        className={`flex min-w-0 items-center gap-2 border-r border-b border-sheet-line py-2 ${nested ? "pr-2.5 pl-7" : "px-2.5"} ${isDragging ? "bg-peach/45" : "bg-sheet"}`}
+        className={`flex min-w-0 items-center gap-2 border-r border-b border-sheet-line py-2 ${nestPad(depth)} ${isDragging ? "bg-peach/45" : "bg-sheet"}`}
       >
         {!readOnly && !nested && (
           <button
@@ -756,7 +759,26 @@ function saveHours(
   return setHours({ itemId, date, hours, kind }).catch((error: unknown) => onError(errorMessage(error)));
 }
 
+function nestPad(depth: number) {
+  if (depth <= 0) return "px-2.5";
+  if (depth === 1) return "pr-2.5 pl-7";
+  return "pr-2.5 pl-12";
+}
+
+function incidentKindLabel(ticket: string | null | undefined) {
+  const clean = ticket?.toUpperCase() ?? "";
+  if (clean.startsWith("SR") || clean.startsWith("SD")) return "Service request";
+  return "Incidente";
+}
+
 function itemCaption(item: BoardItem, nested = false) {
+  if (nested && item.tipo === "bandeja") {
+    const parts = [incidentKindLabel(item.ticket)];
+    if (item.ticket) parts.push(item.ticket);
+    const endedOn = saneEndedOn(item.endedOn);
+    if (endedOn) parts.push(`terminado el ${longDate(endedOn)}`);
+    return parts.join(" · ");
+  }
   if (nested && item.tipo === "despliegue") {
     const parts = ["Despliegue"];
     if (item.ticket) parts.push(item.ticket);
@@ -764,6 +786,12 @@ function itemCaption(item: BoardItem, nested = false) {
     if (item.environment) parts.push(item.environment);
     if (item.urgency) parts.push(URGENCY_LABEL[item.urgency]);
     if (item.outcome) parts.push(OUTCOME_LABEL[item.outcome]);
+    if (
+      item.relatedTicket &&
+      (item.relatedKind === "incidente" || item.relatedKind === "service")
+    ) {
+      parts.push(item.relatedTicket);
+    }
     return parts.join(" · ");
   }
   const parts = [TIPO_META[item.tipo].asignacion];
@@ -909,8 +937,10 @@ function ItemDialog({
       title={initial ? "Editar ítem" : "Nuevo ítem"}
       subtitle={
         tipo === "despliegue"
-          ? "Despliegue · las horas se suman al PPM, PR o SD, como subítem"
-          : `${meta.label} · se suma en ${meta.asignacion}`
+          ? "Despliegue · las horas se suman al PPM, PR, incidente o service request"
+          : tipo === "bandeja"
+            ? "Un incidente o un service request queda colgado de Incidente/Service Request"
+            : `${meta.label} · se suma en ${meta.asignacion}`
       }
       onClose={requestClose}
     >
@@ -929,7 +959,7 @@ function ItemDialog({
           label="Nombre"
           hint={
             tipo === "bandeja"
-              ? "Si lo dejás vacío, queda como Incidente/Service Request."
+              ? "Si lo dejás vacío y no hay ticket, queda la madre Incidente/Service Request. Con INC o SR, el nombre sale del ticket."
               : tipo === "gestion"
                 ? "Si lo dejás vacío, queda como Reuniones."
                 : tipo === "documentacion"
@@ -958,7 +988,7 @@ function ItemDialog({
             }
             hint={
               tipo === "bandeja"
-                ? "Opcional. INC para un incidente o SR para un service request."
+                ? "Opcional. INC o SR: ese ítem cuelga de la madre Incidente/Service Request."
                 : tipo === "despliegue"
                   ? "El cambio que sale, por ejemplo CH-0000."
                   : undefined
@@ -1036,7 +1066,7 @@ function ItemDialog({
                       ? "Ticket de service request (SR / SD)"
                       : "Ticket de requerimiento"
               }
-              hint="Esas horas se suman a ese PPM, PR o SD, como un subítem de despliegue."
+              hint="Esas horas cuelgan de ese PPM, PR, incidente o service request. Si es un incidente o un service request, también quedan bajo Incidente/Service Request."
             >
               <TextInput
                 value={relatedTicket}

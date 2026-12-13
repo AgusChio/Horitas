@@ -351,7 +351,7 @@ async function buildTeamMonth(ctx: QueryCtx, year: number, month: number) {
           if (entry.userId !== person._id || hidden.has(entry.itemId)) continue;
           const day = Number(entry.date.slice(8, 10));
           const overtime = entry.extraHours ?? 0;
-          weekHours[weekNumber(year, month, day) - 1] += entry.hours + overtime;
+          weekHours[weekNumber(year, month, day) - 1] += entry.hours;
           regular += entry.hours;
           extra += overtime;
         }
@@ -425,9 +425,8 @@ async function buildTeamMonth(ctx: QueryCtx, year: number, month: number) {
       const item = itemName.get(entry.itemId);
       if (!row || !item) continue;
       const day = Number(entry.date.slice(8, 10));
-      const amount = entry.hours + (entry.extraHours ?? 0);
-      row.weeks[weekNumber(year, month, day) - 1] += amount;
-      row.total += amount;
+      row.weeks[weekNumber(year, month, day) - 1] += entry.hours;
+      row.total += entry.hours;
     }
 
     const rows = [...grouped.values()]
@@ -630,7 +629,7 @@ async function buildTeamRange(ctx: QueryCtx, start: string, end: string, group: 
         if (entry.userId !== person._id || !dateSet.has(entry.date) || hidden.has(entry.itemId)) continue;
         const overtime = entry.extraHours ?? 0;
         const index = bucketDates.findIndex((set) => set.has(entry.date));
-        if (index >= 0) bucketHours[index] += entry.hours + overtime;
+        if (index >= 0) bucketHours[index] += entry.hours;
         regular += entry.hours;
         extra += overtime;
       }
@@ -708,10 +707,9 @@ async function buildTeamRange(ctx: QueryCtx, start: string, end: string, group: 
       weeks: emptyWeeks(buckets.length),
       total: 0,
     };
-    const amount = entry.hours + (entry.extraHours ?? 0);
     const index = bucketDates.findIndex((set) => set.has(entry.date));
-    if (index >= 0) row.weeks[index] += amount;
-    row.total += amount;
+    if (index >= 0) row.weeks[index] += entry.hours;
+    row.total += entry.hours;
     grouped.set(key, row);
   }
   const rows = [...grouped.values()]

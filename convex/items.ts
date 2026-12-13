@@ -3,7 +3,17 @@ import { mutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { isIsoDate, shiftMonth } from "./dates";
-import { canClose, closedBeforeMonth, normalizeItem, roundHours, sameItem, saneEndedOn, TIPO_ORDER, type Tipo } from "./domain";
+import {
+  canClose,
+  closedBeforeMonth,
+  isIncidentMother,
+  normalizeItem,
+  roundHours,
+  sameItem,
+  saneEndedOn,
+  TIPO_ORDER,
+  type Tipo,
+} from "./domain";
 import { tipoValidator } from "./schema";
 import { assertPeriod, requireEditor } from "./lib";
 
@@ -40,6 +50,35 @@ async function itemsFor(
     .query("items")
     .withIndex("by_user_period", (q) => q.eq("userId", userId).eq("year", year).eq("month", month))
     .collect();
+}
+
+function needsIncidentMother(item: {
+  tipo: Tipo;
+  ticket: string | null;
+  relatedKind: string | null;
+}) {
+  if (item.tipo === "bandeja" && item.ticket) return true;
+  return item.tipo === "despliegue" && (item.relatedKind === "incidente" || item.relatedKind === "service");
+}
+
+async function ensureIncidentMother(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  year: number,
+  month: number,
+  exceptId?: Id<"items">,
+) {
+  const current = await itemsFor(ctx, userId, year, month);
+  if (current.some((item) => item._id !== exceptId && isIncidentMother(item))) return;
+  const normalized = normalizeItem({ tipo: "bandeja", name: "Incidente/Service Request" });
+  const sortOrder = current.reduce((min, item) => Math.min(min, item.sortOrder), 0) - 1;
+  await ctx.db.insert("items", {
+    userId,
+    year,
+    month,
+    sortOrder,
+    ...normalized,
+  });
 }
 
 export const setHours = mutation({
@@ -130,6 +169,9 @@ export const create = mutation({
     const person = await ctx.db.get(args.userId);
     if (!person || person.active === false) throw new ConvexError("No encontré a esa persona.");
     const normalized = normalizeItem(args);
+    if (needsIncidentMother(normalized)) {
+      await ensureIncidentMother(ctx, args.userId, args.year, args.month);
+    }
     const current = await itemsFor(ctx, args.userId, args.year, args.month);
     if (current.some((item) => sameItem(item, normalized))) {
       throw new ConvexError("Ese ítem ya está en el mes.");
@@ -168,6 +210,9 @@ export const update = mutation({
     const item = await ctx.db.get(args.itemId);
     if (!item) throw new ConvexError("Ese ítem ya no está.");
     const normalized = normalizeItem(args);
+    if (needsIncidentMother(normalized)) {
+      await ensureIncidentMother(ctx, item.userId, item.year, item.month, item._id);
+    }
     const current = await itemsFor(ctx, item.userId, item.year, item.month);
     if (current.some((other) => other._id !== item._id && sameItem(other, normalized))) {
       throw new ConvexError("Ese ítem ya está en el mes.");

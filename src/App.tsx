@@ -10,19 +10,23 @@ import { Planilla } from "./pages/Planilla";
 import { Capacidad } from "./pages/Capacidad";
 import { Graficos } from "./pages/Graficos";
 import { Calendario } from "./pages/Calendario";
+import { Soporte } from "./pages/Soporte";
+import { Guardias } from "./pages/Guardias";
 import { Equipo } from "./pages/Equipo";
 import { Informe } from "./pages/Informe";
 import { readShare } from "./lib/share";
 
 const shareLink = readShare();
 
-type View = "planilla" | "capacidad" | "graficos" | "calendario" | "equipo";
+type View = "planilla" | "capacidad" | "graficos" | "calendario" | "soporte" | "guardias" | "equipo";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "planilla", label: "Planilla" },
   { id: "capacidad", label: "Capacidad" },
   { id: "graficos", label: "Gráficos" },
   { id: "calendario", label: "Feriados" },
+  { id: "soporte", label: "Soporte" },
+  { id: "guardias", label: "Guardias" },
   { id: "equipo", label: "Equipo" },
 ];
 
@@ -75,7 +79,7 @@ function Home() {
 
   useEffect(() => {
     if (!me || me.role !== "viewer") return;
-    if (view === "planilla" || view === "capacidad" || view === "graficos") return;
+    if (view === "planilla" || view === "capacidad" || view === "graficos" || view === "soporte" || view === "guardias") return;
     setView("planilla");
   }, [me, view]);
 
@@ -112,7 +116,13 @@ function Home() {
   const readOnly = me.role === "viewer";
   const needsDomain = isAdmin && team.settings && !team.settings.allowAnyDomain && team.settings.allowedDomains.length === 0;
   const views = VIEWS.filter(
-    (item) => !readOnly || item.id === "planilla" || item.id === "capacidad" || item.id === "graficos",
+    (item) =>
+      !readOnly ||
+      item.id === "planilla" ||
+      item.id === "capacidad" ||
+      item.id === "graficos" ||
+      item.id === "soporte" ||
+      item.id === "guardias",
   );
 
   const people = team.people.filter((person) => person.active && person.role !== "viewer");
@@ -226,6 +236,24 @@ function Home() {
         {view === "calendario" && !readOnly && (
           <Calendario year={period.year} month={period.month} onToast={setToast} onError={setProblem} />
         )}
+        {view === "soporte" && (
+          <Soporte
+            year={period.year}
+            month={period.month}
+            readOnly={readOnly}
+            onToast={setToast}
+            onError={setProblem}
+          />
+        )}
+        {view === "guardias" && (
+          <Guardias
+            year={period.year}
+            month={period.month}
+            readOnly={readOnly}
+            onToast={setToast}
+            onError={setProblem}
+          />
+        )}
         {view === "equipo" && !readOnly && (
           <Equipo
             key={
@@ -247,7 +275,7 @@ function Home() {
         style={{ paddingBottom: "max(0.35rem, env(safe-area-inset-bottom))" }}
         aria-label="Secciones"
       >
-        <div className={`grid ${views.length === 3 ? "grid-cols-3" : "grid-cols-5"}`}>
+        <div className={`grid ${navColumns(views.length)}`}>
           {views.map((item) => {
             const current = view === item.id;
             return (
@@ -388,6 +416,23 @@ function NavIcon({ id }: { id: View }) {
       </svg>
     );
   }
+  if (id === "soporte") {
+    return (
+      <svg {...common}>
+        <rect x="4" y="5" width="16" height="15" rx="2" />
+        <path d="M8 3.5v3M16 3.5v3M4 10h16" />
+        <path d="M9 14.5h6" />
+      </svg>
+    );
+  }
+  if (id === "guardias") {
+    return (
+      <svg {...common}>
+        <path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.8 7-9V6l-7-2.5Z" />
+        <path d="m9 12 2.2 2.2L15 10.4" />
+      </svg>
+    );
+  }
   return (
     <svg {...common}>
       <circle cx="9" cy="8.5" r="2.4" />
@@ -421,6 +466,14 @@ function Splash() {
       <p className="font-display text-4xl">Horitas</p>
     </main>
   );
+}
+
+function navColumns(count: number) {
+  if (count <= 3) return "grid-cols-3";
+  if (count === 4) return "grid-cols-4";
+  if (count === 5) return "grid-cols-5";
+  if (count === 6) return "grid-cols-6";
+  return "grid-cols-7";
 }
 
 function loadPeriod() {

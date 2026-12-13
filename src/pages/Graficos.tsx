@@ -210,6 +210,7 @@ export function TeamCharts({
     const capacityInitial = people.reduce((sum, person) => sum + person.availableHours, 0);
     const capacityTotal = people.reduce((sum, person) => sum + person.totalHours, 0);
     const executed = people.reduce((sum, person) => sum + person.executed, 0);
+    const jornada = people.reduce((sum, person) => sum + person.regular, 0);
     const deploys =
       personId === "all"
         ? report.deploys
@@ -239,13 +240,14 @@ export function TeamCharts({
       capacityInitial,
       capacityTotal,
       executed,
+      jornada,
     };
   }, [personId, report]);
 
   const capacityData = [
     { name: "Inicial", horas: view.capacityInitial, fill: "#e7c7b0" },
     { name: "Total", horas: view.capacityTotal, fill: "#b7c6ea" },
-    { name: "Ejecutadas", horas: view.executed, fill: "#c4622d" },
+    { name: "Jornada", horas: view.jornada, fill: "#c4622d" },
   ];
   const deployChartData = [
     { name: "Exitosos", cantidad: view.exitosos, fill: "#2f6f5e" },
@@ -567,13 +569,13 @@ export function TeamCharts({
                         </tr>
                       </thead>
                       <tbody>
-                        {shown.map(({ row, nested }) => {
+                        {shown.map(({ row, nested, depth }) => {
                           const series = mode === "acumulado" ? cumulative(row.weeks) : row.weeks;
                           const caption = rowCaption(row, nested);
                           const assigned = TIPO_META[allocationTipo(row)];
                           return (
                             <tr key={`${row.itemId}-${row.ticket ?? row.name}`} className="border-t border-line">
-                              <td className={`py-3 ${nested ? "pr-4 pl-8" : "px-4"}`}>
+                              <td className={`py-3 ${depth <= 0 ? "px-4" : depth === 1 ? "pr-4 pl-8" : "pr-4 pl-14"}`}>
                                 <span className="font-semibold">{nested ? `↳ ${row.name}` : row.name}</span>
                                 {caption && (
                                   <span className="block text-xs text-ink-soft">{caption}</span>
@@ -621,10 +623,15 @@ export function TeamCharts({
 }
 
 function rowCaption(row: TeamReport["rows"][number], nested = false) {
+  if (nested && row.tipo === "bandeja") {
+    const ticket = row.ticket?.toUpperCase() ?? "";
+    const kind = ticket.startsWith("SR") || ticket.startsWith("SD") ? "Service request" : "Incidente";
+    return [kind, row.ticket].filter(Boolean).join(" · ");
+  }
   if (row.tipo === "despliegue") {
     const parts = ["Despliegue"];
     if (row.ticket) parts.push(row.ticket);
-    if (!nested && row.relatedTicket) {
+    if (row.relatedTicket && (!nested || row.relatedKind === "incidente" || row.relatedKind === "service")) {
       parts.push(
         row.relatedName ? `subítem de ${row.relatedTicket} (${row.relatedName})` : `subítem de ${row.relatedTicket}`,
       );
