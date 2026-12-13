@@ -68,14 +68,6 @@ export default defineSchema({
     userId: v.id("users"),
   }).index("by_date", ["date"]),
 
-  guardShifts: defineTable({
-    date: v.string(),
-    userId: v.id("users"),
-    called: v.boolean(),
-    hours: v.optional(v.number()),
-    note: v.optional(v.string()),
-  }).index("by_date", ["date"]),
-
   items: defineTable({
     userId: v.id("users"),
     year: v.number(),

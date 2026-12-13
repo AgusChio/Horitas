@@ -11,14 +11,13 @@ import { Capacidad } from "./pages/Capacidad";
 import { Graficos } from "./pages/Graficos";
 import { Calendario } from "./pages/Calendario";
 import { Soporte } from "./pages/Soporte";
-import { Guardias } from "./pages/Guardias";
 import { Equipo } from "./pages/Equipo";
 import { Informe } from "./pages/Informe";
 import { readShare } from "./lib/share";
 
 const shareLink = readShare();
 
-type View = "planilla" | "capacidad" | "graficos" | "calendario" | "soporte" | "guardias" | "equipo";
+type View = "planilla" | "capacidad" | "graficos" | "calendario" | "soporte" | "equipo";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "planilla", label: "Planilla" },
@@ -26,7 +25,6 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "graficos", label: "Gráficos" },
   { id: "calendario", label: "Feriados" },
   { id: "soporte", label: "Soporte" },
-  { id: "guardias", label: "Guardias" },
   { id: "equipo", label: "Equipo" },
 ];
 
@@ -79,7 +77,7 @@ function Home() {
 
   useEffect(() => {
     if (!me || me.role !== "viewer") return;
-    if (view === "planilla" || view === "capacidad" || view === "graficos" || view === "soporte" || view === "guardias") return;
+    if (view === "planilla" || view === "capacidad" || view === "graficos" || view === "soporte") return;
     setView("planilla");
   }, [me, view]);
 
@@ -117,12 +115,7 @@ function Home() {
   const needsDomain = isAdmin && team.settings && !team.settings.allowAnyDomain && team.settings.allowedDomains.length === 0;
   const views = VIEWS.filter(
     (item) =>
-      !readOnly ||
-      item.id === "planilla" ||
-      item.id === "capacidad" ||
-      item.id === "graficos" ||
-      item.id === "soporte" ||
-      item.id === "guardias",
+      !readOnly || item.id === "planilla" || item.id === "capacidad" || item.id === "graficos" || item.id === "soporte",
   );
 
   const people = team.people.filter((person) => person.active && person.role !== "viewer");
@@ -238,15 +231,6 @@ function Home() {
         )}
         {view === "soporte" && (
           <Soporte
-            year={period.year}
-            month={period.month}
-            readOnly={readOnly}
-            onToast={setToast}
-            onError={setProblem}
-          />
-        )}
-        {view === "guardias" && (
-          <Guardias
             year={period.year}
             month={period.month}
             readOnly={readOnly}
@@ -425,14 +409,6 @@ function NavIcon({ id }: { id: View }) {
       </svg>
     );
   }
-  if (id === "guardias") {
-    return (
-      <svg {...common}>
-        <path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.4 7 9 4.1-1.6 7-4.8 7-9V6l-7-2.5Z" />
-        <path d="m9 12 2.2 2.2L15 10.4" />
-      </svg>
-    );
-  }
   return (
     <svg {...common}>
       <circle cx="9" cy="8.5" r="2.4" />
@@ -472,8 +448,7 @@ function navColumns(count: number) {
   if (count <= 3) return "grid-cols-3";
   if (count === 4) return "grid-cols-4";
   if (count === 5) return "grid-cols-5";
-  if (count === 6) return "grid-cols-6";
-  return "grid-cols-7";
+  return "grid-cols-6";
 }
 
 function loadPeriod() {
